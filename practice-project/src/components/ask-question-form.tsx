@@ -1,14 +1,16 @@
 "use client"
 
-import { useRef, KeyboardEvent } from "react"
+import { useRef, useState, KeyboardEvent } from "react"
 import { useRouter } from "next/navigation"
-import { X, Paperclip, Send } from "lucide-react"
+import { X, Paperclip, Send, Loader2 } from "lucide-react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 
-import { dummyQuestions, tagCatalog } from "@/lib/dummy-questions"
 import { questionSchema, type QuestionFormData } from "@/lib/validations/question"
+import { useCreateQuestion } from "@/lib/mutations/questions"
+import { useUploadImage } from "@/lib/mutations/images"
 import type { authClient } from "@/lib/auth/auth-client"
+import type { UploadedImage } from "@/lib/queries/images"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -20,6 +22,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Separator } from "@/components/ui/separator"
+import Image from "next/image"
 
 type SessionUser = NonNullable<
   NonNullable<ReturnType<typeof authClient.useSession>["data"]>["user"]
@@ -29,13 +32,17 @@ interface AskQuestionFormProps {
   user: SessionUser
 }
 
-let _qId = 0
-let _tId = 0
-
 export function AskQuestionForm({ user }: AskQuestionFormProps) {
   const router = useRouter()
   const tagInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const [imageFiles, setImageFiles] = useState<
+    { file: File; preview: string; status: "pending" | "uploading" | "done"; url?: string }[]
+  >([])
+
+  const createQuestion = useCreateQuestion()
+  const uploadImage = useUploadImage()
 
   const {
     register,
@@ -46,7 +53,7 @@ export function AskQuestionForm({ user }: AskQuestionFormProps) {
   } = useForm<QuestionFormData>({
     resolver: zodResolver(questionSchema),
     mode: "onChange",
-    defaultValues: { title: "", body: "", tags: [] },
+    defaultValues: { title: "", body: "", tags: [], images: [] },
   })
 
   const tags = useWatch({ control, name: "tags" }) ?? []
@@ -74,32 +81,70 @@ export function AskQuestionForm({ user }: AskQuestionFormProps) {
     )
   }
 
-  function onSubmit(data: QuestionFormData) {
-    const newId = `q${++_qId}`
-    const seq = _tId
-    const tagsData = data.tags.map((name) => {
-      const existing = tagCatalog.find((t) => t.name === name)
-      return existing ?? { id: `t${++_tId}-${seq}`, name, slug: name }
-    })
-
-    const newQuestion = {
-      id: newId,
-      title: data.title,
-      description: data.body.slice(0, 150) + (data.body.length > 150 ? "..." : ""),
-      body: data.body,
-      tags: data.tags,
-      tagsData,
-      votes: 0,
-      views: 0,
-      isAiAnswered: false,
-      author: user.name ?? "Anonymous",
-      authorData: { name: user.name ?? "Anonymous", image: null },
-      askedAt: "just now",
-    }
-
-    dummyQuestions.unshift(newQuestion)
-    router.push(`/questions/${newId}`)
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? [])
+    const newFiles = files.map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+      status: "pending" as const,
+    }))
+    setImageFiles((prev) => [...prev, ...newFiles])
+    if (fileInputRef.current) fileInputRef.current.value = ""
   }
+
+  function removeFile(index: number) {
+    setImageFiles((prev) => {
+      const item = prev[index]
+      if (item) URL.revokeObjectURL(item.preview)
+      return prev.filter((_, i) => i !== index)
+    })
+  }
+
+  async function uploadAllImages(): Promise<string[]> {
+    const urls: string[] = []
+    for (const item of imageFiles) {
+      if (item.url) {
+        urls.push(item.url)
+        continue
+      }
+      setImageFiles((prev) =>
+        prev.map((f, i) =>
+          f.file === item.file ? { ...f, status: "uploading" as const } : f,
+        ),
+      )
+      try {
+        const result = await uploadImage.mutateAsync(item.file)
+        urls.push(result.url)
+        setImageFiles((prev) =>
+          prev.map((f, i) =>
+            f.file === item.file ? { ...f, status: "done" as const, url: result.url } : f,
+          ),
+        )
+      } catch {
+        setImageFiles((prev) =>
+          prev.map((f, i) =>
+            f.file === item.file ? { ...f, status: "pending" as const } : f,
+          ),
+        )
+        throw new Error(`Failed to upload ${item.file.name}`)
+      }
+    }
+    return urls
+  }
+
+  async function onSubmit(data: QuestionFormData) {
+    const imageUrls = await uploadAllImages()
+    createQuestion.mutate(
+      { ...data, images: imageUrls },
+      {
+        onSuccess: () => {
+          imageFiles.forEach((f) => URL.revokeObjectURL(f.preview))
+        },
+      },
+    )
+  }
+
+  const isSubmitting = createQuestion.isPending || imageFiles.some((f) => f.status === "uploading")
 
   return (
     <Card className="shadow-sm">
@@ -180,11 +225,41 @@ export function AskQuestionForm({ user }: AskQuestionFormProps) {
             <FieldDescription>
               Add screenshots or code snippets to help explain your question.
             </FieldDescription>
+            {imageFiles.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                {imageFiles.map((item, i) => (
+                  <div key={i} className="group relative size-20 overflow-hidden rounded-lg border border-border">
+                    <Image
+                      src={item.preview}
+                      alt={`Upload ${i + 1}`}
+                      className="size-full object-cover"
+                      width={100}
+                      height={100}
+                    />
+                    {item.status === "uploading" && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                        <Loader2 className="size-5 animate-spin text-white" />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeFile(i)}
+                      disabled={item.status === "uploading"}
+                      className="absolute top-0.5 right-0.5 hidden rounded-full bg-black/60 p-0.5 text-white group-hover:block disabled:hidden"
+                      aria-label="Remove image"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"
               multiple
               accept="image/*"
+              onChange={handleFileSelect}
               className="hidden"
             />
             <Button
@@ -192,6 +267,7 @@ export function AskQuestionForm({ user }: AskQuestionFormProps) {
               variant="outline"
               size="sm"
               onClick={() => fileInputRef.current?.click()}
+              disabled={isSubmitting}
               className="gap-1.5"
             >
               <Paperclip className="size-3.5" />
@@ -205,9 +281,13 @@ export function AskQuestionForm({ user }: AskQuestionFormProps) {
             <Button variant="ghost" type="button" onClick={() => router.push("/")}>
               Cancel
             </Button>
-            <Button type="submit" className="gap-1.5" disabled={!isValid}>
-              <Send className="size-3.5" />
-              Post Your Question
+            <Button type="submit" className="gap-1.5" disabled={!isValid || isSubmitting}>
+              {isSubmitting ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Send className="size-3.5" />
+              )}
+              {isSubmitting ? "Posting..." : "Post Your Question"}
             </Button>
           </div>
         </form>

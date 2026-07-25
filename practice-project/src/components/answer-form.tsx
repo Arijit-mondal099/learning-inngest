@@ -1,12 +1,12 @@
 "use client"
 
-import { useCallback, useRef } from "react"
-import { Paperclip, Send } from "lucide-react"
+import { useRef } from "react"
+import { Paperclip, Send, Loader2 } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 
-import { dummyAnswers } from "@/lib/dummy-answers"
 import { answerSchema, type AnswerFormData } from "@/lib/validations/answer"
+import { useCreateAnswer } from "@/lib/mutations/answers"
 import type { authClient } from "@/lib/auth/auth-client"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -26,40 +26,27 @@ interface AnswerFormProps {
   user: SessionUser
 }
 
-let _ansId = 0
-
 export function AnswerForm({ questionId, user }: AnswerFormProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const createAnswer = useCreateAnswer()
 
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isValid, isSubmitting },
+    formState: { errors, isValid },
   } = useForm<AnswerFormData>({
     resolver: zodResolver(answerSchema),
     mode: "onChange",
-    defaultValues: { content: "" },
+    defaultValues: { content: "", questionId },
   })
 
-  const onSubmit = useCallback((data: AnswerFormData) => {
-    const newAnswer = {
-      id: `a${++_ansId}`,
-      content: data.content,
-      authorData: { name: user.name ?? "Anonymous", image: null },
-      isAiGenerated: false,
-      isAccepted: false,
-      votes: 0,
-      createdAt: "just now",
-    }
-
-    const existing = dummyAnswers[questionId]
-    dummyAnswers[questionId] = existing
-      ? [...existing, newAnswer]
-      : [newAnswer]
-
-    reset()
-  }, [questionId, user, reset])
+  function onSubmit(data: AnswerFormData) {
+    createAnswer.mutate(
+      { questionId, content: data.content },
+      { onSuccess: () => reset() },
+    )
+  }
 
   return (
     <Card className="overflow-hidden shadow-sm">
@@ -117,9 +104,13 @@ export function AnswerForm({ questionId, user }: AnswerFormProps) {
                 Supports: images, code files
               </span>
             </div>
-            <Button type="submit" className="gap-1.5" disabled={!isValid || isSubmitting}>
-              <Send className="size-3.5" />
-              Post Answer
+            <Button type="submit" className="gap-1.5" disabled={!isValid || createAnswer.isPending}>
+              {createAnswer.isPending ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Send className="size-3.5" />
+              )}
+              {createAnswer.isPending ? "Posting..." : "Post Answer"}
             </Button>
           </div>
         </form>

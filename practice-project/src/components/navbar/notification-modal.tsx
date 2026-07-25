@@ -3,7 +3,17 @@
 import { useRouter } from "next/navigation"
 import { ArrowUp, Bell, CheckCircle2, MessageSquare, CheckCheck } from "lucide-react"
 
-import type { NotificationData, NotificationType } from "@/lib/dummy-notifications"
+type NotificationType = "answer" | "accepted" | "vote" | "system"
+
+interface NotificationData {
+  id: string
+  type: NotificationType
+  message: string
+  questionId?: string
+  questionTitle?: string
+  isRead: boolean
+  createdAt: string
+}
 import { cn } from "@/lib/utils"
 import {
   Dialog,

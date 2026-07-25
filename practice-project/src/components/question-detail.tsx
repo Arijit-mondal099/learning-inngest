@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ChevronUp, ChevronDown, Eye, Calendar } from "lucide-react"
 
 import { authClient } from "@/lib/auth/auth-client"
+import { useVoteQuestion } from "@/lib/mutations/votes"
 import { cn } from "@/lib/utils"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { MarkdownRenderer } from "@/components/markdown-renderer"
 
 interface QuestionDetailProps {
+  questionId: string
   title: string
   body: string
   tagsData: { id: string; name: string; slug: string }[]
@@ -25,6 +26,7 @@ interface QuestionDetailProps {
 }
 
 export function QuestionDetail({
+  questionId,
   title,
   body,
   tagsData,
@@ -35,8 +37,8 @@ export function QuestionDetail({
 }: QuestionDetailProps) {
   const router = useRouter()
   const { data: session } = authClient.useSession()
-  const [userVote, setUserVote] = useState<"up" | "down" | null>(null)
-  const [voteCount, setVoteCount] = useState(initialVotes)
+  const voteMutation = useVoteQuestion(questionId)
+  const voteCount = initialVotes
 
   const initials = authorData.name
     .split(" ")
@@ -56,13 +58,7 @@ export function QuestionDetail({
       router.push("/sign-in")
       return
     }
-    if (userVote === "up") {
-      setUserVote(null)
-      setVoteCount((v) => v - 1)
-    } else {
-      setUserVote("up")
-      setVoteCount((v) => v + (userVote === "down" ? 2 : 1))
-    }
+    voteMutation.mutate("up")
   }
 
   function handleDownvote() {
@@ -70,13 +66,7 @@ export function QuestionDetail({
       router.push("/sign-in")
       return
     }
-    if (userVote === "down") {
-      setUserVote(null)
-      setVoteCount((v) => v + 1)
-    } else {
-      setUserVote("down")
-      setVoteCount((v) => v - (userVote === "up" ? 2 : 1))
-    }
+    voteMutation.mutate("down")
   }
 
   return (
@@ -86,12 +76,7 @@ export function QuestionDetail({
           <Button
             variant="ghost"
             size="icon-xs"
-            className={cn(
-              "rounded-lg transition-colors",
-              userVote === "up"
-                ? "text-orange-500 hover:text-orange-600"
-                : "hover:bg-muted",
-            )}
+            className="rounded-lg transition-colors hover:bg-muted"
             onClick={handleUpvote}
           >
             <ChevronUp className="size-4" />
@@ -99,10 +84,7 @@ export function QuestionDetail({
           <span
             className={cn(
               "text-base font-semibold tabular-nums leading-none",
-              userVote === "up" && "text-orange-500",
-              userVote === "down" && "text-destructive",
-              !userVote && voteCount > 0 && "text-primary",
-              !userVote && voteCount <= 0 && "text-muted-foreground",
+              voteCount > 0 ? "text-primary" : "text-muted-foreground",
             )}
           >
             {formatCount(voteCount)}
@@ -110,12 +92,7 @@ export function QuestionDetail({
           <Button
             variant="ghost"
             size="icon-xs"
-            className={cn(
-              "rounded-lg transition-colors",
-              userVote === "down"
-                ? "text-destructive hover:text-destructive"
-                : "hover:bg-muted",
-            )}
+            className="rounded-lg transition-colors hover:bg-muted"
             onClick={handleDownvote}
           >
             <ChevronDown className="size-4" />

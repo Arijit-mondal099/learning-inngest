@@ -1,12 +1,12 @@
 "use client"
 
-import { use } from "react"
+import { use, useMemo } from "react"
 import { notFound, useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 
 import { authClient } from "@/lib/auth/auth-client"
-import { getQuestionById, dummyQuestions } from "@/lib/dummy-questions"
-import { dummyAnswers } from "@/lib/dummy-answers"
+import { useQuestion } from "@/lib/queries/questions"
+import { formatRelativeTime } from "@/lib/time"
 import { QuestionDetail } from "@/components/question-detail"
 import { AnswerCard } from "@/components/answer-card"
 import { AnswerForm } from "@/components/answer-form"
@@ -21,52 +21,56 @@ export default function QuestionPage({ params }: Props) {
   const { id } = use(params)
   const router = useRouter()
   const { data: session, isPending } = authClient.useSession()
+  const { data, isLoading, error } = useQuestion(id)
 
-  const question = getQuestionById(id)
-  if (!question) {
-    notFound()
-  }
+  const question = data?.data
+  const answers = (question as any)?.answers ?? []
+  const tagsData = ((question as any)?.questionTags ?? []).map(
+    (qt: any) => ({ id: qt.tag.id, name: qt.tag.name, slug: qt.tag.slug }),
+  )
+  const authorData = (question as any)?.author ?? { name: "Unknown", image: null }
+  const similarQuestions = (question as any)?.similarQuestions ?? []
 
-  const answers = dummyAnswers[id] ?? []
-
-  const sorted = [...answers].sort((a, b) => {
-    if (a.isAiGenerated && !b.isAiGenerated) return -1
-    if (!a.isAiGenerated && b.isAiGenerated) return 1
-    return b.votes - a.votes
-  })
+  const sorted = useMemo(
+    () =>
+      [...answers].sort((a: any, b: any) => {
+        if (a.isAiGenerated && !b.isAiGenerated) return -1
+        if (!a.isAiGenerated && b.isAiGenerated) return 1
+        return b.votes - a.votes
+      }),
+    [answers],
+  )
 
   const answerCount = answers.length
 
-  const similarQuestions = dummyQuestions
-    .filter(
-      (q) =>
-        q.id !== id &&
-        q.tagsData.some((t) =>
-          question.tagsData.some((qt) => qt.id === t.id),
-        ),
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
     )
-    .slice(0, 5)
-    .map((q) => ({
-      id: q.id,
-      title: q.title,
-      tag: q.tagsData[0]?.name ?? "",
-      votes: q.votes,
-      isAiAnswered: q.isAiAnswered,
-    }))
+  }
+
+  if (error || !question) {
+    notFound()
+  }
+
+  const q: any = question
 
   return (
     <div className="min-h-screen bg-muted/30">
       <div className="mx-auto max-w-4xl px-4 py-8">
         <div className="space-y-8">
           <QuestionDetail
-            title={question.title}
-            body={question.body}
-            tagsData={question.tagsData}
-            votes={question.votes}
-            views={question.views}
-            isAiAnswered={question.isAiAnswered}
-            authorData={question.authorData}
-            askedAt={question.askedAt}
+            questionId={id}
+            title={q.title}
+            body={q.body}
+            tagsData={tagsData}
+            votes={q.votes}
+            views={q.views}
+            isAiAnswered={q.aiAnswerGenerated}
+            authorData={authorData}
+            askedAt={formatRelativeTime(new Date(q.createdAt))}
           />
 
           {/* Answers Section */}
@@ -78,8 +82,19 @@ export default function QuestionPage({ params }: Props) {
 
             {answerCount > 0 ? (
               <div className="flex flex-col gap-5">
-                {sorted.map((answer) => (
-                  <AnswerCard key={answer.id} {...answer} />
+                {sorted.map((answer: any) => (
+                  <AnswerCard
+                    key={answer.id}
+                    answerId={answer.id}
+                    questionId={id}
+                    questionAuthorId={q.authorId}
+                    content={answer.content}
+                    authorData={answer.author ?? { name: "Unknown", image: null }}
+                    isAiGenerated={answer.isAiGenerated}
+                    isAccepted={answer.isAccepted}
+                    votes={answer.votes}
+                    createdAt={formatRelativeTime(new Date(answer.createdAt))}
+                  />
                 ))}
               </div>
             ) : (
@@ -118,10 +133,8 @@ export default function QuestionPage({ params }: Props) {
             )}
           </section>
 
-          {/* Similar Questions at bottom */}
           {similarQuestions.length > 0 && (
             <section>
-              <h2 className="mb-4 text-xl font-bold">Similar Questions</h2>
               <SimilarQuestions questions={similarQuestions} />
             </section>
           )}

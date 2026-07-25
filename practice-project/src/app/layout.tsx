@@ -9,6 +9,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 
 import { Toaster } from "@/components/ui/sonner";
+import { Providers } from "@/components/providers";
 
 const spaceGroteskHeading = Space_Grotesk({
   subsets: ["latin"],
@@ -50,7 +51,14 @@ export default function RootLayout({
         spaceGroteskHeading.variable,
       )}
     >
-      <body className="min-h-full">{children}<Toaster /></body>
+      <body className="min-h-full" suppressHydrationWarning>
+        <Providers>
+          <main>
+            {children}
+            <Toaster />
+          </main>
+        </Providers>
+      </body>
     </html>
   );
 }

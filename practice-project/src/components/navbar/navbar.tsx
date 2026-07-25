@@ -1,16 +1,13 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState } from "react"
 import { Loader2, Menu, CirclePlus } from "lucide-react"
 import Link from "next/link"
 
 import { authClient } from "@/lib/auth/auth-client"
 import { buttonVariants } from "@/components/ui/button"
-import { NotificationButton } from "./notification-button"
-import { dummyNotifications } from "@/lib/dummy-notifications"
 import { SearchInput } from "./search-input"
 import { SearchModal } from "./search-modal"
-import { NotificationModal } from "./notification-modal"
 import { UserProfile } from "./user-profile"
 import {
   SheetContent,
@@ -22,20 +19,7 @@ import {
 export function Navbar() {
   const [open, setOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [notifOpen, setNotifOpen] = useState(false)
   const { data: session, isPending } = authClient.useSession()
-  const [notifications, setNotifications] = useState(dummyNotifications)
-  const unreadCount = notifications.filter((n) => !n.isRead).length
-
-  const handleMarkRead = useCallback((id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
-    )
-  }, [])
-
-  const handleMarkAllRead = useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
-  }, [])
 
   return (
     <header className="border-b border-border bg-background">
@@ -63,7 +47,6 @@ export function Navbar() {
                 <CirclePlus className="size-4" />
                 Ask Question
               </Link>
-              <NotificationButton onClick={() => setNotifOpen(true)} unreadCount={unreadCount} />
               <UserProfile user={session.user} />
             </>
           ) : (
@@ -169,13 +152,6 @@ export function Navbar() {
 
       {/* Search Modal */}
       <SearchModal open={searchOpen} onOpenChange={setSearchOpen} />
-      <NotificationModal
-        open={notifOpen}
-        onOpenChange={setNotifOpen}
-        notifications={notifications}
-        onMarkRead={handleMarkRead}
-        onMarkAllRead={handleMarkAllRead}
-      />
     </header>
   )
 }

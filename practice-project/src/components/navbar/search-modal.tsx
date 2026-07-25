@@ -1,9 +1,11 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { Search, X } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { Search, X, Loader2 } from "lucide-react"
 
 import { Input } from "@/components/ui/input"
+import { useSearch } from "@/lib/queries/search"
 import {
   Dialog,
   DialogContent,
@@ -11,41 +13,15 @@ import {
   DialogPortal,
 } from "@/components/ui/dialog"
 
-const dummyQuestions = [
-  {
-    id: 1,
-    title: "How to handle async errors in React?",
-    excerpt: "I'm trying to catch errors from async operations in my React components...",
-  },
-  {
-    id: 2,
-    title: "Best practices for React state management",
-    excerpt: "What are the best practices for managing state in large React applications?",
-  },
-  {
-    id: 3,
-    title: "Understanding React hooks dependencies",
-    excerpt: "Can someone explain how the useEffect dependency array works?",
-  },
-  {
-    id: 4,
-    title: "Performance optimization in Next.js",
-    excerpt: "My Next.js app is slow on the client side. How can I improve performance?",
-  },
-  {
-    id: 5,
-    title: "TypeScript generics with React components",
-    excerpt: "How do I properly type generic React components with TypeScript?",
-  },
-]
-
 interface SearchModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
 export function SearchModal({ open, onOpenChange }: SearchModalProps) {
+  const router = useRouter()
   const [query, setQuery] = useState("")
+  const [debounced, setDebounced] = useState("")
 
   const openRef = useRef(open)
   const onOpenChangeRef = useRef(onOpenChange)
@@ -66,18 +42,26 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [])
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  const { data, isLoading } = useSearch(debounced)
+  const results = data?.results ?? []
+
   function handleOpenChange(newOpen: boolean) {
     if (!newOpen) {
       setQuery("")
+      setDebounced("")
     }
     onOpenChange(newOpen)
   }
 
-  const filtered = dummyQuestions.filter(
-    (q) =>
-      q.title.toLowerCase().includes(query.toLowerCase()) ||
-      q.excerpt.toLowerCase().includes(query.toLowerCase()),
-  )
+  function handleSelect(id: string) {
+    handleOpenChange(false)
+    router.push(`/questions/${id}`)
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -103,17 +87,21 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
           </div>
 
           <div className="max-h-96 overflow-y-auto p-2">
-            {filtered.length > 0 ? (
+            {isLoading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : debounced.length >= 2 && results.length > 0 ? (
               <ul className="space-y-1">
-                {filtered.map((question) => (
+                {results.map((question) => (
                   <li key={question.id}>
                     <button
                       className="w-full cursor-pointer rounded-lg border border-transparent p-3 text-left transition-colors hover:bg-muted hover:text-foreground"
-                      onClick={() => handleOpenChange(false)}
+                      onClick={() => handleSelect(question.id)}
                     >
                       <p className="text-sm font-medium">{question.title}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {question.excerpt}
+                      <p className="mt-1 text-xs text-muted-foreground line-clamp-1">
+                        {question.body}
                       </p>
                     </button>
                   </li>
@@ -123,7 +111,7 @@ export function SearchModal({ open, onOpenChange }: SearchModalProps) {
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <X className="mb-2 size-6 text-muted-foreground/50" />
                 <p className="text-sm text-muted-foreground">
-                  {query ? "No results found." : "Type to search questions..."}
+                  {debounced.length >= 2 ? "No results found." : "Type to search questions..."}
                 </p>
               </div>
             )}

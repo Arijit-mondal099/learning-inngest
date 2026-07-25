@@ -1,60 +1,56 @@
-"use client"
+"use client";
 
-import { useMemo, useState } from "react"
-import { Bot, Sparkles } from "lucide-react"
+import { Suspense, useCallback } from "react";
+import { Bot, Sparkles, Loader2 } from "lucide-react";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
 
-import { dummyQuestions } from "@/lib/dummy-questions"
-import { dummyAnswers } from "@/lib/dummy-answers"
-import { cn } from "@/lib/utils"
-import { QuestionCard } from "@/components/question-card"
-import { PaginationBar } from "@/components/pagination-bar"
+import { cn } from "@/lib/utils";
+import { formatRelativeTime } from "@/lib/time";
+import { QuestionCard } from "@/components/question-card";
+import { PaginationBar } from "@/components/pagination-bar";
+import { useQuestions } from "@/lib/queries/questions";
 
-const PER_PAGE = 10
+type Filter = "all" | "unanswered" | "ai-answered";
+type Sort = "newest" | "votes" | "popular";
 
-type Filter = "all" | "unanswered" | "ai-answered"
-type Sort = "newest" | "votes" | "popular"
+const FILTERS: { label: string; value: Filter }[] = [
+  { label: "All", value: "all" },
+  { label: "Unanswered", value: "unanswered" },
+  { label: "AI Answered", value: "ai-answered" },
+];
 
-export default function Home() {
-  const [page, setPage] = useState(1)
-  const [filter, setFilter] = useState<Filter>("all")
-  const [sort, setSort] = useState<Sort>("newest")
+const SORTS: { label: string; value: Sort }[] = [
+  { label: "Newest", value: "newest" },
+  { label: "Votes", value: "votes" },
+  { label: "Popular", value: "popular" },
+];
 
-  const filtered = useMemo(() => {
-    let list = [...dummyQuestions]
+function QuestionsPage() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
 
-    if (filter === "unanswered") {
-      list = list.filter(
-        (q) => !dummyAnswers[q.id] || dummyAnswers[q.id].length === 0,
-      )
-    } else if (filter === "ai-answered") {
-      list = list.filter((q) => q.isAiAnswered)
-    }
+  const page = parseInt(searchParams.get("page") || "1") || 1;
+  const filter = (searchParams.get("filter") as Filter) || "all";
+  const sort = (searchParams.get("sort") as Sort) || "newest";
 
-    if (sort === "votes") {
-      list.sort((a, b) => b.votes - a.votes)
-    } else if (sort === "popular") {
-      list.sort((a, b) => b.views - a.views)
-    }
+  const { data, isLoading, error } = useQuestions(page, filter, sort);
 
-    return list
-  }, [filter, sort])
+  const questions = data?.data?.questions ?? [];
+  const pagination = data?.data?.pagination;
+  const totalPages = pagination?.totalPages ?? 1;
 
-  const totalPages = Math.ceil(filtered.length / PER_PAGE)
-  const safePage = Math.min(page, Math.max(totalPages, 1))
-  const start = (safePage - 1) * PER_PAGE
-  const questions = filtered.slice(start, start + PER_PAGE)
-
-  const filters: { label: string; value: Filter }[] = [
-    { label: "All", value: "all" },
-    { label: "Unanswered", value: "unanswered" },
-    { label: "AI Answered", value: "ai-answered" },
-  ]
-
-  const sorts: { label: string; value: Sort }[] = [
-    { label: "Newest", value: "newest" },
-    { label: "Votes", value: "votes" },
-    { label: "Popular", value: "popular" },
-  ]
+  const setParams = useCallback(
+    (updates: Record<string, string>) => {
+      const next = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      router.push(`${pathname}?${next.toString()}`);
+    },
+    [searchParams, router, pathname],
+  );
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
@@ -62,7 +58,7 @@ export default function Home() {
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Questions</h1>
         <span className="text-sm text-muted-foreground">
-          {filtered.length} question{filtered.length !== 1 ? "s" : ""}
+          {pagination?.total ?? 0} question{pagination?.total !== 1 ? "s" : ""}
         </span>
       </div>
 
@@ -70,13 +66,10 @@ export default function Home() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* Filter tabs */}
         <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-          {filters.map((f) => (
+          {FILTERS.map((f) => (
             <button
               key={f.value}
-              onClick={() => {
-                setFilter(f.value)
-                setPage(1)
-              }}
+              onClick={() => setParams({ filter: f.value, page: "1" })}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                 filter === f.value
@@ -93,13 +86,10 @@ export default function Home() {
 
         {/* Sort toggle */}
         <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-          {sorts.map((s) => (
+          {SORTS.map((s) => (
             <button
               key={s.value}
-              onClick={() => {
-                setSort(s.value)
-                setPage(1)
-              }}
+              onClick={() => setParams({ sort: s.value, page: "1" })}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                 sort === s.value
@@ -115,8 +105,29 @@ export default function Home() {
 
       {/* Question list */}
       <div className="flex flex-col gap-3">
-        {questions.length > 0 ? (
-          questions.map((q) => <QuestionCard key={q.id} {...q} />)
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-destructive/50 py-16">
+            <p className="text-sm text-destructive">Failed to load questions.</p>
+          </div>
+        ) : questions.length > 0 ? (
+          questions.map((q) => (
+            <QuestionCard
+              key={q.id}
+              id={q.id}
+              title={q.title}
+              description={q.body}
+              tags={q.tags}
+              votes={q.votes}
+              views={q.views}
+              isAiAnswered={q.aiAnswerGenerated}
+              author={q.author.name}
+              askedAt={formatRelativeTime(new Date(q.createdAt))}
+            />
+          ))
         ) : (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16">
             <p className="text-sm text-muted-foreground">No questions found.</p>
@@ -125,15 +136,29 @@ export default function Home() {
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
+      {!isLoading && totalPages > 1 && (
         <div className="mt-8">
           <PaginationBar
-            currentPage={safePage}
+            currentPage={page}
             totalPages={totalPages}
-            onPageChange={setPage}
+            onPageChange={(p) => setParams({ page: String(p) })}
           />
         </div>
       )}
     </div>
-  )
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto flex max-w-4xl items-center justify-center px-4 py-16">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <QuestionsPage />
+    </Suspense>
+  );
 }
