@@ -82,7 +82,7 @@ model Question {
   views             Int      @default(0)
   votes             Int      @default(0)
   aiAnswerGenerated Boolean  @default(false)
-  acceptedAnswerId  String
+  acceptedAnswerId  String?
   isDeleted         Boolean  @default(false)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -114,7 +114,7 @@ model Answer {
 model Tag {
   id          String   @id @default(ulid())
   name        String
-  slug        String
+  slug        String   @unique
   description String
   usageCount  Int      @default(0)
   createdAt   DateTime @default(now())
