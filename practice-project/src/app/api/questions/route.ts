@@ -156,8 +156,8 @@ export async function POST(req: NextRequest) {
       data: questionData as any,
     });
 
-    // AI ans generation in background
-    await inngest.send({
+    // AI ans generation in background (fire-and-forget)
+    inngest.send({
       name: "question.created",
       data: {
         questionId: newQuestion.id,
@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
         images: newQuestion.images,
         authorId: newQuestion.authorId,
       },
-    });
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,
