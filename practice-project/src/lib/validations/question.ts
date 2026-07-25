@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { z } from "zod";
 
 export const questionSchema = z.object({
   title: z
@@ -11,8 +11,8 @@ export const questionSchema = z.object({
     .max(50000, "Body must be under 50,000 characters"),
   tags: z
     .array(z.string().min(1))
-    .min(1, "Add at least 1 tag")
     .max(5, "Maximum 5 tags allowed"),
-})
+  images: z.array(z.string()),
+});
 
-export type QuestionFormData = z.infer<typeof questionSchema>
+export type QuestionFormData = z.infer<typeof questionSchema>;
