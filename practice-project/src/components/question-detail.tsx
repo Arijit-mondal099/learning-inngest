@@ -1,6 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import { ChevronUp, ChevronDown, Eye, Calendar } from "lucide-react"
 
 import { authClient } from "@/lib/auth/auth-client"
@@ -17,6 +18,7 @@ interface QuestionDetailProps {
   questionId: string
   title: string
   body: string
+  images: string[]
   tagsData: { id: string; name: string; slug: string }[]
   votes: number
   views: number
@@ -30,6 +32,7 @@ export function QuestionDetail({
   title,
   body,
   tagsData,
+  images = [],
   votes: initialVotes,
   views,
   authorData,
@@ -130,6 +133,22 @@ export function QuestionDetail({
           <div className="mt-6">
             <MarkdownRenderer content={body} />
           </div>
+
+          {images.length > 0 && (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {images.map((url, i) => (
+                <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                  <Image
+                    src={url}
+                    alt={`Question image ${i + 1}`}
+                    width={400}
+                    height={300}
+                    className="h-48 w-full rounded-lg border border-border object-cover transition-opacity hover:opacity-90"
+                  />
+                </a>
+              ))}
+            </div>
+          )}
 
           <Separator className="my-6" />
           <div className="flex items-center gap-3">

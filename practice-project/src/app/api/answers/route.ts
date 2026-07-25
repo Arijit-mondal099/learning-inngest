@@ -89,16 +89,16 @@ export async function POST(req: NextRequest) {
       where: { id: questionId },
     });
 
-    // Notification
+    // Notification (fire-and-forget)
     if (q) {
-      await inngest.send({
+      inngest.send({
         name: "answer.created",
         data: {
           questionId,
           userId: q.authorId,
           answerType: "human",
         },
-      });
+      }).catch(() => {});
     }
 
     return NextResponse.json({

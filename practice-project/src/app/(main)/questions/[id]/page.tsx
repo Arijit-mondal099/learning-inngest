@@ -65,6 +65,7 @@ export default function QuestionPage({ params }: Props) {
             questionId={id}
             title={q.title}
             body={q.body}
+            images={q.images ?? []}
             tagsData={tagsData}
             votes={q.votes}
             views={q.views}
@@ -89,6 +90,7 @@ export default function QuestionPage({ params }: Props) {
                     questionId={id}
                     questionAuthorId={q.authorId}
                     content={answer.content}
+                    images={answer.images ?? []}
                     authorData={answer.author ?? { name: "Unknown", image: null }}
                     isAiGenerated={answer.isAiGenerated}
                     isAccepted={answer.isAccepted}

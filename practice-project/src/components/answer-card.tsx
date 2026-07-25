@@ -1,6 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import { ChevronUp, ChevronDown, Bot, CheckCircle2, Check } from "lucide-react"
 
 import { authClient } from "@/lib/auth/auth-client"
@@ -18,6 +19,7 @@ interface AnswerCardProps {
   questionId: string
   questionAuthorId: string
   content: string
+  images: string[]
   authorData: { name: string; image: string | null }
   isAiGenerated: boolean
   isAccepted: boolean
@@ -30,6 +32,7 @@ export function AnswerCard({
   questionId,
   questionAuthorId,
   content,
+  images = [],
   authorData,
   isAiGenerated,
   isAccepted,
@@ -150,6 +153,22 @@ export function AnswerCard({
           <div className="mt-5">
             <MarkdownRenderer content={content} />
           </div>
+
+          {images.length > 0 && (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {images.map((url, i) => (
+                <a key={i} href={url} target="_blank" rel="noopener noreferrer">
+                  <Image
+                    src={url}
+                    alt={`Answer image ${i + 1}`}
+                    width={400}
+                    height={300}
+                    className="h-48 w-full rounded-lg border border-border object-cover transition-opacity hover:opacity-90"
+                  />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </Card>
